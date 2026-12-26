@@ -2,18 +2,49 @@
     <head>
         <meta charset="utf-8">
         <title>Import WebRTC event log dumps, show some graphs and download a pcap</title>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.min.css">
+        <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js"></script>
         <style>
-
+            .u-legend {
+                font-size: 12px;
+            }
+            #container.export .u-legend {
+                font-size: 9px;
+            }
+            .u-cursor-x, .u-cursor-y {
+                display: none;
+            }
+            .chart-tooltip {
+                position: absolute;
+                z-index: 10;
+                display: none;
+                pointer-events: none;
+                width: max-content;
+                max-width: 400px;
+                padding: 6px 8px;
+                background: #ffffff;
+                border: 1px solid rgba(11, 11, 11, 0.1);
+                border-radius: 4px;
+                box-shadow: 0 2px 6px rgba(11, 11, 11, 0.12);
+                font: 12px system-ui, -apple-system, "Segoe UI", sans-serif;
+            }
+            .chart-tooltip .name {
+                font-weight: 600;
+            }
+            .chart-tooltip .marker {
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                margin-right: 5px;
+                border-radius: 50%;
+            }
         </style>
-        <!-- highcharts is used under the terms of
-            http://shop.highsoft.com/faq/non-commercial
-        -->
-        <script src="https://code.highcharts.com/highcharts.js"></script>
         <script src="https://cdn.rawgit.com/dcodeIO/protobuf.js/6.11.3/dist/protobuf.min.js"></script>
         <script src="rtp.js"></script>
         <script src="rtcp.js"></script>
         <script src="pcap.js"></script>
         <script src="bitstream.js"></script>
+        <script src="chart.js"></script>
     </head>
     <body>
         <p>See <a href="https://webrtchacks.com/probing-webrtc-bandwidth-probing-why-and-how-in-gcc/"">this blog post</a> for an example how to use this tool.</p>
@@ -26,6 +57,7 @@
         <br>
         <div id="container"></div>
         <input type="checkbox" id="toggle" disabled><label>Toggle all data series</label>
+        <button id="reset-zoom" type="button" style="display: none;">Reset zoom</button>
     </body>
     <script src="import.js"></script>
 </html>

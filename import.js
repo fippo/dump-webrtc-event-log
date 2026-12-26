@@ -73,102 +73,6 @@ Promise.all([
     document.querySelector('input').disabled = false;
 });
 
-const options = {
-    title: false,
-    xAxis: {
-        type: 'datetime',
-    },
-    yAxis: [{ // Bitrates.
-        min: 0,
-    }, { // Percentages.
-        min: 0,
-        max: 100,
-        title: {
-            text: '%',
-        },
-        labels: {
-            format: '{value}%'
-        },
-        opposite: true,
-    }, { // Round-trip time et al.
-        min: 0,
-        title: {
-            text: 'seconds'
-        },
-        opposite: true,
-    }],
-    plotOptions: {
-        scatter: {
-            dataLabels: {
-                format: '{point.name}',
-                enabled: true
-            },
-        }
-    },
-    chart: {
-        zoomType: 'x',
-        renderTo : 'container',
-    },
-    tooltip: {
-        formatter: function(tooltip) {
-            if (this.series.name === 'BWE probe clusters') {
-                const packetInfos = this.point.packetInfos;
-                return [
-                    '<b>Probe cluster ' + this.point.name + '</b>',
-                    'Target bitrate: ' + this.point.y + 'bps',
-                    'Sequence numbers: ' + (packetInfos ? packetInfos.map(i => i[0]).join(',') : '(not sent)'),
-                    'Sizes: ' + (packetInfos ? packetInfos.map(i => i[1]).join(',') : '(not sent)'),
-                ].join('<br>');
-            } else if (this.series.name === 'BWE probe results') {
-                return [
-                    '<b>Probe result ' + this.point.name + '</b>',
-                    'Delay: ' + this.point.delayMs + 'ms',
-                    'Bandwidth estimate: ' + this.point.y + 'bps',
-                ].join('<br>');
-            } else if (this.series.name === 'BWE probe failures') {
-                return [
-                    '<b>Probe failure ' + this.point.name + '</b>',
-                    'Delay: ' + this.point.delayMs + 'ms',
-                    'Target bitrate: ' + this.point.y + 'bps',
-                    'Reason: ' + {0: 'unknown', 1: 'invalid send/receive interval', 2: 'invalid send/receive ratio', 3: 'timeout'}[this.point.failure],
-                ].join('<br>');
-            } else if (this.series.name === 'Delay based updates') {
-                return [
-                    '<b>Delay based update</b>',
-                    'Bitrate estimate: ' + this.point.y + 'bps',
-                    'State: ' + {0: 'unknown', 1: 'normal', 2: 'underuse', 3: 'overuse'}[this.point.options.state || 0],
-                ].join('<br>');
-            } else if (this.series.name === 'Loss based updates') {
-                return [
-                    '<b>Loss based update</b>',
-                    'Bitrate estimate: ' + this.point.y + 'bps',
-                    'Fraction loss: ' + Math.round(this.point.options.fractionLoss / 255.0 * 100) + '%',
-                ].join('<br>');
-            } else if (['Outbound TWCC Loss Percentage > 0', 'Inbound TWCC Loss Percentage > 0'].includes(this.series.name)) {
-                return [
-                    'Loss percentage: ' + this.point.y + '%',
-                    'Base sequence number: ' + this.point.baseSequenceNumber,
-                ].join('<br>');
-            }
-            return tooltip.defaultFormatter.call(this, tooltip);
-        },
-        split: true,
-    },
-};
-const searchParams = new URLSearchParams(window.location.search);
-if (searchParams.has('export')) {
-    // Different settings for webrtchacks posts optimized for small width.
-    document.getElementById('container').style.width = 627;
-    document.getElementById('container').style['min-width'] = 627;
-    document.getElementById('container').style.height = 800;
-    options.legend = {
-        itemStyle: {
-            fontSize: 9,
-        },
-    };
-}
-const graph = new Highcharts.Chart(options);
-
 let basetime;
 const bweProbeClusters = [];
 const bweProbeResults = [];
@@ -811,106 +715,137 @@ function plot() {
     bweProbeClusters.forEach(cluster => {
         cluster.packetInfos = bweProbeClusterToPackets[cluster.name];
     });
-    [
+    const probeFailureReasons = ['unknown', 'invalid send/receive interval', 'invalid send/receive ratio', 'timeout'];
+    const detectorStates = ['unknown', 'normal', 'underuse', 'overuse'];
+    const rembTooltip = point => [point.name, 'Bitrate: ' + point.y + 'bps'];
+    const pliTooltip = point => [point.name];
+    const twccTooltip = point => [
+        'Loss percentage: ' + point.y + '%',
+        'Base sequence number: ' + point.baseSequenceNumber,
+    ];
+    const series = [
         {
             name: 'BWE probe clusters',
             type: 'scatter',
+            scale: 'bps',
             data: bweProbeClusters,
+            tooltip: point => [
+                'Probe cluster ' + point.name,
+                'Target bitrate: ' + point.y + 'bps',
+                'Sequence numbers: ' + (point.packetInfos ? point.packetInfos.map(i => i[0]).join(', ') : '(not sent)'),
+                'Sizes: ' + (point.packetInfos ? point.packetInfos.map(i => i[1]).join(', ') : '(not sent)'),
+            ],
         },
         {
             name: 'BWE probe results',
             type: 'scatter',
+            scale: 'bps',
             data: bweProbeResults,
+            tooltip: point => [
+                'Probe result ' + point.name,
+                'Delay: ' + point.delayMs + 'ms',
+                'Bandwidth estimate: ' + point.y + 'bps',
+            ],
         },
         {
             name: 'BWE probe failures',
             type: 'scatter',
+            scale: 'bps',
             data: bweProbeFailures,
+            tooltip: point => [
+                'Probe failure ' + point.name,
+                'Delay: ' + point.delayMs + 'ms',
+                'Target bitrate: ' + point.y + 'bps',
+                'Reason: ' + probeFailureReasons[point.failure],
+            ],
         },
         {
             name: 'Loss based updates',
+            scale: 'bps',
             data: lossBasedUpdates,
-            step: 'left',
-            dashStyle: 'Dash',
+            step: true,
+            dash: [8, 4],
+            tooltip: point => [
+                'Bitrate estimate: ' + point.y + 'bps',
+                'Fraction loss: ' + Math.round(point.fractionLoss / 255.0 * 100) + '%',
+            ],
         },
         {
             name: 'Delay based updates',
+            scale: 'bps',
             data: delayBasedUpdates,
-            step: 'left',
-            dashStyle: 'Dash',
+            step: true,
+            dash: [8, 4],
+            tooltip: point => [
+                'Bitrate estimate: ' + point.y + 'bps',
+                'State: ' + detectorStates[point.state || 0],
+            ],
         },
         {
             name: 'Inbound REMB',
             type: 'scatter',
+            scale: 'bps',
             data: rembValues['inbound'],
+            tooltip: rembTooltip,
         },
         {
             name: 'Outbound REMB',
             type: 'scatter',
+            scale: 'bps',
             data: rembValues['outbound'],
+            tooltip: rembTooltip,
         },
         {
             name: 'Inbound RTCP PLI (picture loss indication)',
             type: 'scatter',
+            scale: 'bps',
             data: pictureLossIndications['inbound'],
+            tooltip: pliTooltip,
         },
         {
             name: 'Outbound RTCP PLI (picture loss indication)',
             type: 'scatter',
+            scale: 'bps',
             data: pictureLossIndications['outbound'],
+            tooltip: pliTooltip,
         },
         {
             name: 'Outbound TWCC Loss Percentage > 0',
             type: 'scatter',
+            scale: 'percent',
             data: twccValues['outbound'],
-            yAxis: 1,
+            tooltip: twccTooltip,
         },
         {
             name: 'Inbound TWCC Loss Percentage > 0',
             type: 'scatter',
+            scale: 'percent',
             data: twccValues['inbound'],
-            yAxis: 1,
+            tooltip: twccTooltip,
         },
-    ].map(series => {
-        // Avoid hitting https://api.highcharts.com/highcharts/plotOptions.series.turboThreshold
-        // for large scatter plots
-        if (series.type === 'scatter' && series.data.length > 500) {
-            console.log('Trimming `' + series.name + '`');
-            delete series.type;
-            series.data = series.data.map(point => [point.x, point.y]);
-        }
-        return series;
-    }).forEach(series => graph.addSeries(series, false));
+    ];
     Object.keys(bitrateSeries).forEach(ssrc => {
-        graph.addSeries({
+        series.push({
             name: 'average bitrate ssrc=' + ssrc + ' ' + (bitrateSeries[ssrc].incoming ? 'inbound' : 'outbound') + (rtxSsrcs.has(Number(ssrc)) ? ' (RTX)' : ''),
-            data: bitrateSeries[ssrc],
-        }, false);
+            scale: 'bps',
+            data: bitrateSeries[ssrc].map(([x, y]) => ({x, y})),
+        });
     });
     Object.keys(rtcpReceiverReport).forEach(ssrc => {
-        graph.addSeries({
+        series.push({
             name: 'RTCP RR loss percentage ssrc=' + ssrc,
+            scale: 'percent',
             data: rtcpReceiverReport[ssrc],
-            yAxis: 1,
-        }, false);
+        });
     });
     Object.keys(rtcpRoundTripTime).forEach(ssrc => {
-        graph.addSeries({
+        series.push({
             name: 'RTCP RTT ssrc=' + ssrc,
+            scale: 'seconds',
             data: rtcpRoundTripTime[ssrc],
-            yAxis: 2,
-        }, false);
-    });
-
-    const toggle = document.getElementById('toggle');
-    toggle.onchange = () => {
-        graph.series.forEach(series => {
-            series.setVisible(!toggle.checked, false);
         });
-        graph.redraw();
-    };
-    toggle.disabled = false;
-    graph.redraw();
+    });
+    drawChart(series);
 }
 
 function savePCAP(filename) {
