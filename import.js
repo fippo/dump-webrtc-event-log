@@ -95,6 +95,14 @@ const twccValues = {
     inbound: [],
     outbound: [],
 };
+const ccfbLossValues = {
+    inbound: [],
+    outbound: [],
+};
+const ccfbCeValues = {
+    inbound: [],
+    outbound: [],
+};
 const pictureLossIndicationsInbound = [];
 const rtcpReceiverReport = {};
 const rtcpSenderReport = {};
@@ -277,6 +285,29 @@ function analyzeRtcp(packetData, incoming, absoluteTimeMs, absoluteTimeUs) {
                 y: Math.floor(100 * lost / result.delta.length),
                 baseSequenceNumber: result.baseSequenceNumber,
             });
+        }},
+        {payloadType: RTCP.PT_RTPFB, feedbackMessageType: RTCP.FMT_CCFB, filter: (decoded, view) => {
+            const blocks = RTCP.decodeCongestionControlFeedback(view);
+            if (!blocks) {
+                return;
+            }
+            const add = (values, isAffected, isCounted) => {
+                const affected = blocks.map(block => ({
+                    ssrc: block.synchronizationSource,
+                    beginSequenceNumber: block.beginSequenceNumber,
+                    count: block.reports.filter(isAffected).length,
+                    total: block.reports.filter(isCounted).length,
+                }));
+                const count = affected.reduce((sum, block) => sum + block.count, 0);
+                if (count === 0) return;
+                values[direction].push({
+                    x: absoluteTimeMs,
+                    y: Math.floor(100 * count / affected.reduce((sum, block) => sum + block.total, 0)),
+                    blocks: affected.filter(block => block.count > 0),
+                });
+            };
+            add(ccfbLossValues, report => !report.received, () => true);
+            add(ccfbCeValues, report => report.received && report.ecn === 3, report => report.received);
         }},
     );
 }
@@ -723,6 +754,10 @@ function plot() {
         'Loss percentage: ' + point.y + '%',
         'Base sequence number: ' + point.baseSequenceNumber,
     ];
+    const ccfbTooltip = point => [
+        'Percentage: ' + point.y + '%',
+        ...point.blocks.map(block => 'ssrc=' + block.ssrc + ' begin_seq=' + block.beginSequenceNumber + ': ' + block.count + ' of ' + block.total + ' packets'),
+    ];
     const series = [
         {
             name: 'BWE probe clusters',
@@ -822,6 +857,34 @@ function plot() {
             scale: 'percent',
             data: twccValues['inbound'],
             tooltip: twccTooltip,
+        },
+        {
+            name: 'Outbound RFC 8888 Loss Percentage > 0',
+            type: 'scatter',
+            scale: 'percent',
+            data: ccfbLossValues['outbound'],
+            tooltip: ccfbTooltip,
+        },
+        {
+            name: 'Inbound RFC 8888 Loss Percentage > 0',
+            type: 'scatter',
+            scale: 'percent',
+            data: ccfbLossValues['inbound'],
+            tooltip: ccfbTooltip,
+        },
+        {
+            name: 'Outbound RFC 8888 ECN-CE Percentage > 0',
+            type: 'scatter',
+            scale: 'percent',
+            data: ccfbCeValues['outbound'],
+            tooltip: ccfbTooltip,
+        },
+        {
+            name: 'Inbound RFC 8888 ECN-CE Percentage > 0',
+            type: 'scatter',
+            scale: 'percent',
+            data: ccfbCeValues['inbound'],
+            tooltip: ccfbTooltip,
         },
     ];
     Object.keys(bitrateSeries).forEach(ssrc => {

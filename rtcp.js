@@ -13,6 +13,7 @@ class RTCP {
     static FMT_FIR = 4;
     static FMT_NACK = 1;
     static FMT_PLI = 1;
+    static FMT_CCFB = 11;
     static FMT_ALFB = 15;
     static FMT_TMMBR = 3;
     static FMT_TMMBN = 4;
@@ -155,6 +156,33 @@ class RTCP {
             offset += delta_size;
         }
         return result;
+    }
+
+    // https://www.rfc-editor.org/rfc/rfc8888#section-3.1
+    static decodeCongestionControlFeedback(view) {
+        const blocks = [];
+        const end = view.byteLength - 4; // followed by the report timestamp.
+        let offset = 8;
+        while (offset + 8 <= end) {
+            const synchronizationSource = view.getUint32(offset);
+            const beginSequenceNumber = view.getUint16(offset + 4);
+            const reports = new Array(view.getUint16(offset + 6));
+            offset += 8;
+            if (offset + 2 * reports.length > end) {
+                console.error('overflow in congestion control feedback');
+                return;
+            }
+            for (let i = 0; i < reports.length; i++) {
+                const report = view.getUint16(offset + 2 * i);
+                reports[i] = {
+                    received: (report & 0x8000) !== 0,
+                    ecn: (report >> 13) & 0x03,
+                };
+            }
+            offset += 4 * Math.ceil(reports.length / 2);
+            blocks.push({synchronizationSource, beginSequenceNumber, reports});
+        }
+        return blocks;
     }
 
     static decodeReceiverReportBlocks(view, isSr) {
