@@ -125,6 +125,13 @@ const options = {
                     'Delay: ' + this.point.delayMs + 'ms',
                     'Bandwidth estimate: ' + this.point.y + 'bps',
                 ].join('<br>');
+            } else if (this.series.name === 'BWE probe failures') {
+                return [
+                    '<b>Probe failure ' + this.point.name + '</b>',
+                    'Delay: ' + this.point.delayMs + 'ms',
+                    'Target bitrate: ' + this.point.y + 'bps',
+                    'Reason: ' + {0: 'unknown', 1: 'invalid send/receive interval', 2: 'invalid send/receive ratio', 3: 'timeout'}[this.point.failure],
+                ].join('<br>');
             } else if (this.series.name === 'Delay based updates') {
                 return [
                     '<b>Delay based update</b>',
@@ -165,6 +172,7 @@ const graph = new Highcharts.Chart(options);
 let basetime;
 const bweProbeClusters = [];
 const bweProbeResults = [];
+const bweProbeFailures = [];
 const bweProbeClusterToPackets = { /* probe cluster id => [[twcc id, length]]*/};
 const lossBasedUpdates = [];
 const delayBasedUpdates = [];
@@ -704,7 +712,17 @@ function decode(events) {
             delayMs: result.timestampMs - probeCluster.timestampMs,
         });
     });
-    // TODO: probe failures.
+    events.probeFailure.forEach(result => {
+        const probeCluster = events.probeClusters.find(c => c.id === result.id);
+        if (!probeCluster) return;
+        bweProbeFailures.push({
+            x: absoluteStartTimeMs + result.timestampMs,
+            y: probeCluster.bitrateBps,
+            name: result.id,
+            delayMs: result.timestampMs - probeCluster.timestampMs,
+            failure: result.failure,
+        });
+    });
 
     // Build RTX SSRC set from stream configs.
     (events.videoSendStreamConfigs || []).forEach(c => { if (c.rtxSsrc) rtxSsrcs.add(c.rtxSsrc); });
@@ -803,6 +821,11 @@ function plot() {
             name: 'BWE probe results',
             type: 'scatter',
             data: bweProbeResults,
+        },
+        {
+            name: 'BWE probe failures',
+            type: 'scatter',
+            data: bweProbeFailures,
         },
         {
             name: 'Loss based updates',
