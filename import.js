@@ -80,6 +80,7 @@ const bweProbeFailures = [];
 const bweProbeClusterToPackets = { /* probe cluster id => [[twcc id, length]]*/};
 const lossBasedUpdates = [];
 const delayBasedUpdates = [];
+const screamUpdates = [];
 const twccUri = 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01';
 const twccId = {}; // per-ssrc mapping of configured TWCC header extension id for outbound.
 
@@ -623,6 +624,21 @@ function decodeDelayBasedBweUpdate(what) {
     }));
 }
 
+function decodeScreamBweUpdate(what) {
+    const [timestampMs, refWindowBytes, dataInFlightBytes, targetRateKbps, smoothedRttMs, avgQueueDelayMs, l4sMarkedPermille] = [
+        'timestampMs', 'refWindowBytes', 'dataInFlightBytes', 'targetRateKbps', 'smoothedRttMs', 'avgQueueDelayMs', 'l4sMarkedPermille',
+    ].map(field => decodeDelta(what[field + 'Deltas'], BigInt(what[field]), what.numberOfDeltas).map(Number));
+    return timestampMs.map((_, i) => ({
+        timestampMs: timestampMs[i],
+        refWindowBytes: refWindowBytes[i],
+        dataInFlightBytes: dataInFlightBytes[i],
+        targetRateKbps: targetRateKbps[i],
+        smoothedRttMs: smoothedRttMs[i],
+        avgQueueDelayMs: avgQueueDelayMs[i],
+        l4sMarkedPermille: l4sMarkedPermille[i],
+    }));
+}
+
 function decode(events) {
     let absoluteStartTimeMs;
     events.beginLogEvents.forEach(event => {
@@ -728,7 +744,7 @@ function decode(events) {
         }
     }
 
-    // Loss-based and delay-based BWE updates.
+    // Loss-based, delay-based and SCReAM BWE updates.
     events.lossBasedBweUpdates.forEach(update => {
         decodeLossBasedBweUpdate(update).forEach(result => {
             lossBasedUpdates.push({x: absoluteStartTimeMs + result.timestampMs, y: result.bitrateBps, fractionLoss: result.fractionLoss});
@@ -737,6 +753,11 @@ function decode(events) {
     events.delayBasedBweUpdates.forEach(update => {
         decodeDelayBasedBweUpdate(update).forEach(result => {
             delayBasedUpdates.push({x: absoluteStartTimeMs + result.timestampMs, y: result.bitrateBps, state: result.detectorState});
+        });
+    });
+    events.screamBweUpdates.forEach(update => {
+        decodeScreamBweUpdate(update).forEach(result => {
+            screamUpdates.push({x: absoluteStartTimeMs + result.timestampMs, ...result});
         });
     });
 }
@@ -815,6 +836,29 @@ function plot() {
                 'Bitrate estimate: ' + point.y + 'bps',
                 'State: ' + detectorStates[point.state || 0],
             ],
+        },
+        {
+            name: 'SCReAM target rate',
+            scale: 'bps',
+            data: screamUpdates.map(update => ({...update, y: 1000 * update.targetRateKbps})),
+            step: true,
+            dash: [8, 4],
+            tooltip: point => [
+                'Target rate: ' + point.y + 'bps',
+                'Reference window: ' + point.refWindowBytes + ' bytes',
+                'Data in flight: ' + point.dataInFlightBytes + ' bytes',
+                'L4S marked: ' + point.l4sMarkedPermille / 10 + '%',
+            ],
+        },
+        {
+            name: 'SCReAM smoothed RTT',
+            scale: 'seconds',
+            data: screamUpdates.map(update => ({x: update.x, y: update.smoothedRttMs / 1000})),
+        },
+        {
+            name: 'SCReAM average queue delay',
+            scale: 'seconds',
+            data: screamUpdates.map(update => ({x: update.x, y: update.avgQueueDelayMs / 1000})),
         },
         {
             name: 'Inbound REMB',
