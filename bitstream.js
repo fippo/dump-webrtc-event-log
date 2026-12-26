@@ -3,8 +3,8 @@ function _decodeVarInt(reader) {
     let decoded = 0n;
     for (let i = 0; i < 10; i++) {
         const byte = reader.ReadBits(8);
-        decoded += byte << BigInt(7 * i);
-        if (!(BigInt.asUintN(1, byte) & BigInt(0x80))) {
+        decoded += (byte & 0x7fn) << BigInt(7 * i);
+        if (!(byte & 0x80n)) {
             return decoded;
         }
     }

@@ -451,7 +451,7 @@ function decodeDelta(deltas, base, numberOfDeltas) {
 // Returns null if the field is not present in the proto message.
 function decodeOptionalDelta(what, fieldName, deltasFieldName, numberOfDeltas) {
     if (!what.hasOwnProperty(fieldName) && (!what[deltasFieldName] || what[deltasFieldName].length === 0)) return null;
-    const base = BigInt(what[fieldName] || 0);
+    const base = what.hasOwnProperty(fieldName) ? BigInt(what[fieldName]) : undefined;
     return [base].concat((new FixedLengthDeltaDecoder(what[deltasFieldName], base, numberOfDeltas)).decode());
 }
 
@@ -494,16 +494,16 @@ function decodeRtpDelta(what) {
             hasExtension: headerSize[i] > 12n,
         };
         // Attach header extension values if present.
-        if (transportSequenceNumber) packets[i].transportSequenceNumber = Number(transportSequenceNumber[i]);
-        if (transmissionTimeOffset) packets[i].transmissionTimeOffset = Number(transmissionTimeOffset[i]);
-        if (absoluteSendTime) packets[i].absoluteSendTime = Number(absoluteSendTime[i]);
-        if (videoRotation) packets[i].videoRotation = Number(videoRotation[i]);
-        if (audioLevel) {
+        if (transportSequenceNumber && transportSequenceNumber[i] !== undefined) packets[i].transportSequenceNumber = Number(transportSequenceNumber[i]);
+        if (transmissionTimeOffset && transmissionTimeOffset[i] !== undefined) packets[i].transmissionTimeOffset = Number(transmissionTimeOffset[i]);
+        if (absoluteSendTime && absoluteSendTime[i] !== undefined) packets[i].absoluteSendTime = Number(absoluteSendTime[i]);
+        if (videoRotation && videoRotation[i] !== undefined) packets[i].videoRotation = Number(videoRotation[i]);
+        if (audioLevel && audioLevel[i] !== undefined) {
             packets[i].audioLevel = Number(audioLevel[i]);
             packets[i].voiceActivity = voiceActivity ? voiceActivity[i] !== 0n : false;
         }
-        if (probeClusterId) packets[i].probeClusterId = Number(probeClusterId[i]);
-        if (rtxOriginalSequenceNumber) packets[i].rtxOriginalSequenceNumber = Number(rtxOriginalSequenceNumber[i]);
+        if (probeClusterId && probeClusterId[i] !== undefined) packets[i].probeClusterId = Number(probeClusterId[i]);
+        if (rtxOriginalSequenceNumber && rtxOriginalSequenceNumber[i] !== undefined) packets[i].rtxOriginalSequenceNumber = Number(rtxOriginalSequenceNumber[i]);
     }
     return packets;
 }
